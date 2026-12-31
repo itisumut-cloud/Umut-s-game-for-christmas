@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bunu Kim Yapar?</title>
+<meta name="claude:search" content="Dört arkadaş için Türkçe parti oyunu. Telefon elden ele gezer, herkes bir davranışı kimin yapacağını gizlice oylar, en çok oy alan 30 saniye kendini savunur. Koyu renkli, büyük yazılı ekranlar. Who's most likely to tarzı oylama oyunu.">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  :root { --bg: #1d1b2e; --fg: #fff6e6; }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition: background .25s; }
+  #app { min-height: 100vh; min-height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px;
+    padding: calc(22px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 52px; line-height: .98; font-weight: 900; letter-spacing: -.03em; }
+  h2 { font-size: 30px; line-height: 1.12; font-weight: 850; letter-spacing: -.015em; }
+  p { font-size: 17px; line-height: 1.45; }
+  .top { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 650; }
+  .question { font-size: 29px; line-height: 1.2; font-weight: 800; letter-spacing: -.01em; text-wrap: balance; }
+  .grow { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  .names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button { font: inherit; font-size: 18px; font-weight: 750; min-height: 54px; padding: 12px 16px; border: 0; border-radius: 12px; cursor: pointer; background: var(--fg); color: #1d1b2e; }
+  button:active { transform: scale(.98); }
+  button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .names button { min-height: 82px; font-size: 22px; }
+  .quiet { background: transparent; color: var(--fg); border: 2px solid var(--fg); }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; min-width: 0; }
+  input { font: inherit; font-size: 17px; min-height: 54px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--fg); background: transparent; color: var(--fg); }
+  input::placeholder { color: var(--fg); opacity: .75; }
+  .bar { display: grid; grid-template-columns: 74px 1fr 24px; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+  .track { height: 26px; }
+  .fill { height: 100%; min-width: 4px; border-radius: 6px; }
+  .timer { font-size: 60px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+  .award { padding: 12px 0; border-top: 2px solid #ffffff40; }
+  @media (prefers-reduced-motion: reduce) { body { transition: none; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+// ---- BURAYI DEĞİŞTİREBİLİRSİN: oyuncular ve sorular ----
+const PLAYERS = [
+  { name: "Eren",  color: "#1f56b5" },
+  { name: "Eylül", color: "#b8322a" },
+  { name: "Gizem", color: "#8a5200" },
+  { name: "Umut",  color: "#7a2f86" },
+];
+const QUESTIONS = [
+  "Tartışmada haksız olduğunu üçüncü dakikada anlar, ama yirminci dakikaya kadar devam eder.",
+  "“Bana fark etmez, siz seçin” der, seçilen yeri de bütün akşam içten içe yargılar.",
+  "Grupta biri ağlasa ilk o fark eder, ama ne yapacağını en az o bilir.",
+  "Yanlış otobüse biner, fark eder, inmez. “Burayı da görmüş olduk” der.",
+  "“Hiç takmadım” dediği lafı iki yıl sonra kelimesi kelimesine hatırlar.",
+  "Arkadaşının berbat sevgilisi hakkında fikrini sorulmadan söyler.",
+  "Kendi doğum gününde kimse bir şey planlamazsa “önemli değil” der. Önemlidir.",
+  "Ünlü olsa en çok o değişir, değiştiğini de en son o kabul eder.",
+  "Issız adada ilk gün lider olur, üçüncü gün grup ona darbe yapar.",
+  "Hepinizin sırrını bilir, bunu da “bende bir şey var ama söyleyemem” diyerek belli eder.",
+  "Tatil planını en ince ayrıntısına kadar yapar, plana ilk uymayan da o olur.",
+  "Kavgadan sonra özür dilemez, ama çay demleyip getirir.",
+  "İzlemediği bir film hakkında on dakika konuşur, kimse de anlamaz.",
+  "“Çıktım, geliyorum” yazdığında daha ayakkabısını arıyordur.",
+  "Restoranda yanlış yemek gelse ses etmez, eve dönene kadar bunu anlatır.",
+  "Sevmediği hediyeyi biraz fazla över, oradan yakalanır.",
+  "Kaybettiği oyunun kurallarını oyun bittikten sonra sorgular.",
+  "Piyango çıksa saklamaya karar verir, bir hafta dayanamaz, hepinize söyler.",
+  "Zombi istilasında grubu kurtaracak planı yapar, planda en güvenli yeri de kendine ayırır.",
+  "Barışmak için ilk mesajı atar, ama “ilk ben yazdım”ı yıllarca unutturmaz.",
+];
+const DEFENSE_SECONDS = 30;
+// --------------------------------------------------------
+
+const app = document.getElementById("app");
+let custom = [], deck = [], qi = 0, votes = [], history = [], timerId = null;
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const names = list => list.map(i => PLAYERS[i].name).join(", ").replace(/, ([^,]*)$/, " ve $1");
+const count = v => PLAYERS.map((_, i) => v.filter(x => x === i).length);
+const leaders = c => c.map((n, i) => n === Math.max(...c) ? i : -1).filter(i => i >= 0);
+
+function shuffle(a) {
+  a = [...a];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function render(html, bg, handlers) {
+  clearInterval(timerId);
+  document.documentElement.style.setProperty("--bg", bg || "#1d1b2e");
+  app.innerHTML = html;
+  for (const id in handlers) document.getElementById(id).onclick = handlers[id];
+  window.scrollTo(0, 0);
+}
+
+function home() {
+  render(`
+    <div class="grow">
+      <h1>Bunu kim yapar?</h1>
+      <p>Telefon elden ele gezer, herkes gizlice birini seçer. Kendini seçmek serbest. En çok oyu alan kendini savunur.</p>
+    </div>
+    <div class="row">
+      <input id="q" maxlength="180" aria-label="Kendi sorun" placeholder="Kendi sorunu ekle">
+      <button id="add" class="quiet" style="flex:0 0 92px">Ekle</button>
+    </div>
+    <p id="info" aria-live="polite">${custom.length ? custom.length + " soru eklediniz, hepsi oyunda çıkacak." : "Eklediğiniz sorular mutlaka çıkar."}</p>
+    <div class="row">
+      <button id="short">10 soru</button>
+      <button id="all">Hepsi (${QUESTIONS.length + custom.length})</button>
+    </div>`, null, {
+    add() {
+      const v = document.getElementById("q").value.trim();
+      if (v) { custom.push(v); home(); }
+    },
+    short: () => start(10),
+    all: () => start(Infinity),
+  });
+}
+
+function start(n) {
+  const rest = shuffle(QUESTIONS).slice(0, Math.max(0, n - custom.length));
+  deck = shuffle([...custom, ...rest]);
+  qi = 0; votes = []; history = [];
+  vote();
+}
+
+function vote() {
+  const p = PLAYERS[votes.length];
+  render(`
+    <div class="top"><span>Soru ${qi + 1} / ${deck.length}</span><span>Oy ${votes.length + 1} / ${PLAYERS.length}</span></div>
+    <h2>Telefon ${p.name} kişisinde</h2>
+    <div class="grow"><div class="question">${esc(deck[qi])}</div></div>
+    <div class="names">${PLAYERS.map((x, i) => `<button id="v${i}">${x.name}</button>`).join("")}</div>
+    <div class="row">
+      ${votes.length ? `<button class="quiet" id="undo">Son oyu geri al</button>` : ""}
+      <button class="quiet" id="skip">Soruyu geç</button>
+    </div>`, p.color, {
+    ...Object.fromEntries(PLAYERS.map((_, i) => ["v" + i, () => {
+      votes.push(i);
+      votes.length === PLAYERS.length ? ready() : vote();
+    }])),
+    ...(votes.length ? { undo() { votes.pop(); vote(); } } : {}),
+    skip: next,
+  });
+}
+
+function ready() {
+  render(`
+    <div class="grow"><h1>Oylar tamam.</h1><p>Telefonu ortaya koyun, herkes görsün.</p></div>
+    <button id="show">Sonucu göster</button>`, null, { show: result });
+}
+
+function result() {
+  const c = count(votes), top = leaders(c), max = Math.max(...c);
+  history.push({ q: deck[qi], votes, c, top });
+  let title, text;
+  if (top.length === PLAYERS.length) {
+    title = "Kimse anlaşamadı"; text = "Dört kişi, dört ayrı isim. Herkes seçtiği kişiyi tek cümleyle savunsun.";
+  } else if (top.length > 1) {
+    title = names(top) + " berabere"; text = "İkisi de karşı taraf hakkında birer kanıt anı anlatsın.";
+  } else if (max === PLAYERS.length) {
+    title = PLAYERS[top[0]].name + ", oy birliği"; text = votes[top[0]] === top[0] ? "Kendisi bile kabul etti. Yine de son sözünü söylesin." : "";
+  } else {
+    title = PLAYERS[top[0]].name + ", savun kendini";
+    text = votes[top[0]] === top[0] ? "Kendine de oy vermişsin, bunu da açıkla." : "Sen başka birini seçmiştin. Neden sen değilsin?";
+  }
+  render(`
+    <div class="top"><span>Soru ${qi + 1} / ${deck.length}</span></div>
+    <p>${esc(deck[qi])}</p>
+    <div class="grow">
+      <h2>${title}</h2>
+      ${PLAYERS.map((p, i) => `<div class="bar"><span>${p.name}</span><div class="track"><div class="fill" style="width:${c[i] / PLAYERS.length * 100}%;background:${c[i] === max ? "#ffc53d" : "#ffffff80"}"></div></div><span>${c[i]}</span></div>`).join("")}
+      <p>${text}</p>
+      <div class="timer" id="t" role="timer">${DEFENSE_SECONDS}</div>
+    </div>
+    <div class="row">
+      <button class="quiet" id="go">Süreyi başlat</button>
+      <button id="nx">${qi + 1 < deck.length ? "Sonraki soru" : "Oyunu bitir"}</button>
+    </div>`, null, {
+    go() {
+      clearInterval(timerId);
+      const end = Date.now() + DEFENSE_SECONDS * 1000, t = document.getElementById("t");
+      t.textContent = DEFENSE_SECONDS;
+      document.getElementById("go").textContent = "Baştan başlat";
+      timerId = setInterval(() => {
+        const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        t.textContent = left || "Süre bitti";
+        if (!left) { clearInterval(timerId); if (navigator.vibrate) navigator.vibrate(300); }
+      }, 200);
+    },
+    nx: next,
+  });
+}
+
+function next() {
+  qi++; votes = [];
+  qi < deck.length ? vote() : finish();
+}
+
+function finish() {
+  if (!history.length) return home();
+  const got = PLAYERS.map((_, i) => history.reduce((s, h) => s + h.c[i], 0));
+  const self = PLAYERS.map((_, i) => history.filter(h => h.votes[i] === i).length);
+  // Çoğunluk: tek başına en çok oyu alan kişiyi seçmiş olmak
+  const seer = PLAYERS.map((_, i) => history.filter(h => h.top.length === 1 && h.votes[i] === h.top[0]).length);
+  const fight = history.find(h => h.top.length === PLAYERS.length) || history.find(h => h.top.length > 1);
+  const award = (t, arr, unit) => Math.max(...arr) ? `<div class="award"><p>${t}</p><h2>${names(leaders(arr))}</h2><p>${Math.max(...arr)} ${unit}</p></div>` : "";
+  render(`
+    <h1>Karar verildi.</h1>
+    <div class="grow" style="justify-content:flex-start;gap:0">
+      ${award("Gecenin sanığı", got, "oy aldı")}
+      ${award("Grubu en iyi okuyan", seer, "kez çoğunlukla aynı kişiyi seçti")}
+      ${award("Kendini ele veren", self, "kez kendini seçti")}
+      ${fight ? `<div class="award"><p>Kapanmayan dava</p><p><strong>${esc(fight.q)}</strong></p></div>` : ""}
+    </div>
+    <button id="again">Yeniden oyna</button>`, null, { again: home });
+}
+
+home();
+</script>
+</body>
+</html>
